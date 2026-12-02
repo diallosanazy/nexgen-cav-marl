@@ -1,51 +1,182 @@
+"""Message data used by the V2V simulator.
+
+TTL is stored as the number of successful hops left.
 """
-This module contains the message definitions for the NexGen system.
-It'll be used to wrap synthetic and real data passed along the network.
 
-"""
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from enum import Enum
 
 
-@dataclass
+class MessageStatus(str, Enum):
+    PENDING = "PENDING"
+    DELIVERED = "DELIVERED"
+    DROPPED = "DROPPED"
+    EXPIRED = "EXPIRED"
+
+
+class DropReason(str, Enum):
+    QUEUE_OVERFLOW = "queue_overflow"
+    CHANNEL_LOSS = "channel_loss"
+    TTL_EXPIRED = "ttl_expired"
+
+
+class MessageEventType(str, Enum):
+    CREATED = "created"
+    TRANSMISSION_ATTEMPT = "transmission_attempt"
+    HOP_ARRIVED = "hop_arrived"
+    DELIVERED = "delivered"
+    DROPPED = "dropped"
+    EXPIRED = "expired"
+    DEADLINE_MISSED = "deadline_missed"
+
+
+@dataclass(frozen=True, slots=True)
+class MessageEvent:
+    timestamp_ms: int
+    message_id: int
+    event_type: MessageEventType
+    node_id: str | None = None
+    peer_id: str | None = None
+    drop_reason: DropReason | None = None
+
+
+@dataclass(slots=True)
 class Message:
-    messageId: int
-    payload: bytearray
-    # source: Device
+    message_id: int
     source: str
-    destination: str # for both source and destination, expecting the device ids
-    timestamp: str # Time of creation
-    status: str = "PENDING" # PENDING | DELIVERED | DROPPED | EXPIRED
-    # Pending absorbs state of a message traveling or waiting to be sent
-    lifetime: float = 0
+    destination: str
+    created_at_ms: int
+    deadline_ms: int
+    # This is how many successful hops the message can still take.
+    ttl_hops: int
+    payload: bytes = b""
+    current_node: str = field(init=False)
+    status: MessageStatus = MessageStatus.PENDING
+    drop_reason: DropReason | None = None
+    delivered_at_ms: int | None = None
+    deadline_missed: bool = False
+    hop_count: int = 0
+    previous_node: str | None = None
+    visited_nodes: set[str] = field(default_factory=set)
 
-    def set_pending(self) -> None:
-        self.status = "PENDING"
+    def __post_init__(self) -> None:
+        if self.message_id < 0:
+            raise ValueError("message_id must be non-negative")
+        if not self.source or not self.destination:
+            raise ValueError("message source and destination are required")
+        if self.created_at_ms < 0:
+            raise ValueError("created_at_ms must be non-negative")
+        if self.deadline_ms < self.created_at_ms:
+            raise ValueError("deadline_ms cannot be before message creation")
+        if self.ttl_hops <= 0:
+            raise ValueError("ttl_hops must be positive")
 
-    def set_delivered(self) -> None:
-        self.status = "DELIVERED"
+        self.current_node = self.source
+        self.visited_nodes.add(self.current_node)
 
-    def set_dropped(self) -> None:
-        self.status = "DROPPED"
+    def mark_delivered(self, time_ms: int) -> None:
+        if self.status is not MessageStatus.PENDING:
+            raise RuntimeError("only a pending message can be delivered")
+        self.status = MessageStatus.DELIVERED
+        self.delivered_at_ms = time_ms
+        self.deadline_missed = time_ms > self.deadline_ms
 
-    def expire(self) -> None:
-        self.status = "EXPIRED"
+    def mark_dropped(self, reason: DropReason) -> None:
+        if self.status is not MessageStatus.PENDING:
+            raise RuntimeError("only a pending message can be dropped")
+        self.status = MessageStatus.DROPPED
+        self.drop_reason = reason
+        self.deadline_missed = True
+
+    def mark_expired(self) -> None:
+        if self.status is not MessageStatus.PENDING:
+            raise RuntimeError("only a pending message can expire")
+        self.status = MessageStatus.EXPIRED
+        self.drop_reason = DropReason.TTL_EXPIRED
+        self.deadline_missed = True
 
     def __str__(self) -> str:
-        deadline = self.lifetime + self.timestamp
-        # Lua has something like this didnt know python could do it
-        pay_size = len(self.payload) if self.payload is not None else 0         
         return (
-            f"Message ID: {self.messageId} | Source: {self.source} --- Destination: {self.destination} | Status: {self.status}"
-            f"Designated lifetime: {self.lifetime} | Time created (Simulated): {self.timestamp} | Deadline: {deadline}"
-            f"Message payload size: {pay_size}"
+            f"Message {self.message_id}: {self.source} to "
+            f"{self.destination} ({self.status.value})"
         )
 
 
-class MessageHistory:
-    # a list of all of the messages ever generated.
-    # Depending on how python handles lists I can see this becoming a big issue over time
-    # Memory management, a linked list kind of structure would be better for this I'd assume.
-    log_buffer: list
+@dataclass(frozen=True, slots=True)
+class ScheduledMessage:
+    """One message from a fixed traffic schedule."""
 
-    def __init__(self):
-        self.log_buffer = []
+    message_id: int
+    source: str
+    destination: str
+    created_at_ms: int
+    deadline_ms: int
+    ttl_hops: int
+    payload: bytes = b""
+
+    def __post_init__(self) -> None:
+        if self.message_id < 0:
+            raise ValueError("message_id must be non-negative")
+        if not self.source or not self.destination:
+            raise ValueError("message source and destination are required")
+        if self.created_at_ms < 0:
+            raise ValueError("created_at_ms must be non-negative")
+        if self.deadline_ms < self.created_at_ms:
+            raise ValueError("deadline_ms cannot be before message creation")
+        if self.ttl_hops <= 0:
+            raise ValueError("ttl_hops must be positive")
+
+    def create_message(self) -> Message:
+        return Message(
+            message_id=self.message_id,
+            source=self.source,
+            destination=self.destination,
+            created_at_ms=self.created_at_ms,
+            deadline_ms=self.deadline_ms,
+            ttl_hops=self.ttl_hops,
+            payload=self.payload,
+        )
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class MessageSchedule:
+    """An ordered schedule that can be reused for paired simulations."""
+
+    messages: tuple[ScheduledMessage, ...]
+
+    def __init__(self, messages: Iterable[ScheduledMessage]) -> None:
+        # Sorting keeps the message timing the same in every run.
+        ordered_messages = tuple(
+            sorted(
+                messages,
+                key=lambda message: (
+                    message.created_at_ms,
+                    message.message_id,
+                ),
+            )
+        )
+        message_ids = [message.message_id for message in ordered_messages]
+        if len(message_ids) != len(set(message_ids)):
+            raise ValueError("scheduled message IDs must be unique")
+        object.__setattr__(self, "messages", ordered_messages)
+
+
+class MessageHistory:
+    def __init__(self) -> None:
+        self.log_buffer: list[Message] = []
+        self.events: list[MessageEvent] = []
+
+    def add(self, message: Message) -> None:
+        self.log_buffer.append(message)
+        self.record_event(
+            MessageEvent(
+                timestamp_ms=message.created_at_ms,
+                message_id=message.message_id,
+                event_type=MessageEventType.CREATED,
+                node_id=message.source,
+            )
+        )
+
+    def record_event(self, event: MessageEvent) -> None:
+        self.events.append(event)

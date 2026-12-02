@@ -1,18 +1,10 @@
-"""
-Topology module holds the underlying representation for a interconnected network
-Undirected graph of nodes and edges. Which is a dictionary of nodes and their connections.
-Nodes are expected to be either set by the user or gathered from information in the training data.
-Edges are expected to be set by the user or established based on the distance between positions of nodes in the network.
-(This will be obtained from the training data if not set by the user.)
-Key attributes, nodes and edges.
-Nodes themselves will be a data structure holding the node's position and any other relevant information.
+"""Represent the vehicle network as a distance-limited, undirected graph.
 
-Topology should be self handling, by this I mean it should handle its own clean up automatically
+Nodes stay available across frames while links reflect the current positions.
 """
 from dataclasses import dataclass
+from collections.abc import Mapping
 import math
-# Note for future self, update this again to use try catch blocks for trickier errors
-# Such as in has_edge, we return false which can be a false positive
 
 @dataclass
 class Device:
@@ -39,10 +31,13 @@ class Device:
 @dataclass
 class Topology:
     _nodes: dict
-    _edges: dict # Adjecency list representation
-    _distances: dict # Keys are sorted device IDs joined by "->"
-                     # values are the distances between the nodes    
+    _edges: dict  # Adjacency lists, one per node.
+    _distances: dict  # Distances keyed by the sorted pair of device IDs.
     _max_connectivity_range: float 
+
+    @property
+    def max_connectivity_range(self) -> float:
+        return self._max_connectivity_range
 
 
     """ add_node
@@ -133,16 +128,10 @@ class Topology:
     def get_distance(self, node_key1, node_key2) -> float:
         key = self._distance_key(node_key1, node_key2)
         if key not in self._distances:
-            return -707 # Flag for no distance found. Magic numbers are BAD.
-                        # If this ever happens. I need to code in a health check.
+            # Keep the existing sentinel for pairs without a cached distance.
+            return -707
 
         return self._distances[key] 
-
-    #############################################################################################
-    # Tricky because nodes should never be removed from the topology even if theyre out of range#
-    # def remove_node(node_key) -> bool:
-    #     pass
-    #############################################################################################
 
     """
     Removes a connection between two devices.
@@ -157,15 +146,6 @@ class Topology:
         edges[node_key1].remove(node_key2)
         edges[node_key2].remove(node_key1)
         return True
-
-        # Since distances arent actually going to need to be removed... comment this out
-    # def remove_distance(self, node_key1, node_key2) -> bool:
-    #     key = self._distance_key(node_key1, node_key2)
-    #     if key not in self._distances:
-    #         return False # No distance found
-
-    #     self._distances.pop(key)
-    #     return True
 
     """
     This'll return a list of all the neighbors of a node
@@ -187,7 +167,54 @@ class Topology:
         else:
             return True
 
-    # Also tricky, relies on us knowing what the shape of the data is, and thus will rely
-    # on our adapter classes to distill the data into a usable data
-    def apply_positions(self, timestamp, positions) -> bool:
-        pass
+    # The adapter converts Waymo records; this method only receives positions.
+    def apply_positions(
+        self,
+        timestamp_ms: int,
+        positions: Mapping[str, tuple[float, float]],
+    ) -> bool:
+        # Keep node IDs stable, but rebuild links from the vehicles in this frame.
+        if timestamp_ms < 0:
+            raise ValueError("timestamp_ms must be non-negative")
+        if (
+            not math.isfinite(self._max_connectivity_range)
+            or self._max_connectivity_range < 0
+        ):
+            raise ValueError("connectivity range must be finite and non-negative")
+
+        for device_id, position in positions.items():
+            if "->" in device_id:
+                raise ValueError("device IDs cannot contain '->'")
+            if len(position) != 2 or not all(
+                math.isfinite(coordinate) for coordinate in position
+            ):
+                raise ValueError(
+                    f"{device_id}: position must contain two finite coordinates"
+                )
+
+        for device_id, position in positions.items():
+            if device_id in self._nodes:
+                self._nodes[device_id].update_position(position)
+            # New nodes start with no extra transmission loss for now.
+            elif not self.add_node(device_id, position, 0.0):
+                raise ValueError(f"could not add device {device_id}")
+
+        # Keep old nodes, but clear their links until they show up again.
+        for device_id in self._nodes:
+            self._edges.setdefault(device_id, []).clear()
+        self._distances.clear()
+
+        active_ids = tuple(positions)
+        for index, first_id in enumerate(active_ids):
+            for second_id in active_ids[index + 1 :]:
+                distance = self._l2(
+                    positions[first_id],
+                    positions[second_id],
+                )
+                if distance <= self._max_connectivity_range:
+                    if not self.add_edge(first_id, second_id):
+                        raise RuntimeError(
+                            f"could not connect {first_id} and {second_id}"
+                        )
+
+        return True

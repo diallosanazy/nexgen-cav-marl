@@ -1,0 +1,27 @@
+{
+  "training_split": "train",
+  "scenario_ids": [
+    "84d2adfd7a6721bb",
+    "e0353fa5a4aba736",
+    "d71e37f7992e9ed4",
+    "209d9085239c0449",
+    "f5ea6d06c31c5e8e",
+    "43c77df94df021f1",
+    "f4b8a5a5ed571a4c",
+    "289d6090913c629",
+    "1068b5b4a489280b",
+    "c59593bacf2c150e",
+    "5f86de1092f9c752"
+  ],
+  "episodes_per_model": 100,
+  "seed": 1,
+  "max_agents": 50,
+  "connectivity_range_m": 60.0,
+  "queue_capacity": 5,
+  "loss_probability": 0.0,
+  "distance_progress_reward": 0.0,
+  "message_count": 9,
+  "message_interval_ms": 2000,
+  "deadline_duration_ms": 2000,
+  "ttl_hops": 10
+}

@@ -9,3 +9,5 @@ __pycache__/
 .DS_Store
 data/*
 !data/.gitkeep
+results/*.npz
+results/**/*.npz
