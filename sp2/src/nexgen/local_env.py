@@ -45,6 +45,7 @@ class RewardWeights:
     time_cost_per_pending_message: float = 0.001
     transmission_cost: float = 0.01
     distance_progress: float = 0.0
+    visited_neighbor_penalty: float = 0.0
 
     def __post_init__(self) -> None:
         values = (
@@ -54,6 +55,7 @@ class RewardWeights:
             self.time_cost_per_pending_message,
             self.transmission_cost,
             self.distance_progress,
+            self.visited_neighbor_penalty,
         )
         if not all(np.isfinite(value) for value in values):
             raise ValueError("reward weights must be finite")
@@ -558,6 +560,7 @@ class LocalRoutingEnv(
             "time_cost": 0.0,
             "transmission_cost": 0.0,
             "distance_progress": 0.0,
+            "visited_neighbor_penalty": 0.0,
         }
         # Delivery and drop rewards are event-based; waiting costs apply every tick.
         new_events = self.simulator.history.events[self._reward_event_index :]
@@ -573,41 +576,53 @@ class LocalRoutingEnv(
                 MessageEventType.EXPIRED,
             ):
                 reward_parts["drop_penalty"] -= weights.drop_penalty
-            elif (
-                event.event_type is MessageEventType.TRANSMISSION_ATTEMPT
-                and weights.distance_progress > 0.0
-                and event.message_id in self.simulator.in_flight
-            ):
-                if event.node_id is None or event.peer_id is None:
-                    raise RuntimeError(
-                        "transmission attempt is missing its source or neighbor"
-                    )
-                message = self.simulator.messages[event.message_id]
-                topology = self.simulator.topology
-                destination_position = topology.get_node(
-                    message.destination
-                ).get_position
-                source_position = topology.get_node(
-                    event.node_id
-                ).get_position
-                neighbor_position = topology.get_node(
-                    event.peer_id
-                ).get_position
-                distance_scale = max(topology.max_connectivity_range, 1.0)
-                normalized_progress = float(
-                    np.clip(
-                        (
-                            math.dist(source_position, destination_position)
-                            - math.dist(neighbor_position, destination_position)
+            elif event.event_type is MessageEventType.TRANSMISSION_ATTEMPT:
+                if (
+                    weights.distance_progress > 0.0
+                    or weights.visited_neighbor_penalty > 0.0
+                ):
+                    if event.node_id is None or event.peer_id is None:
+                        raise RuntimeError(
+                            "transmission attempt is missing its source or neighbor"
                         )
-                        / distance_scale,
-                        -1.0,
-                        1.0,
-                    )
-                )
-                reward_parts["distance_progress"] += (
-                    weights.distance_progress * normalized_progress
-                )
+                    message = self.simulator.messages[event.message_id]
+                    # This discourages loops, but the action stays available.
+                    if (
+                        weights.visited_neighbor_penalty > 0.0
+                        and event.peer_id in message.visited_nodes
+                    ):
+                        reward_parts["visited_neighbor_penalty"] -= (
+                            weights.visited_neighbor_penalty
+                        )
+                    if (
+                        weights.distance_progress > 0.0
+                        and event.message_id in self.simulator.in_flight
+                    ):
+                        topology = self.simulator.topology
+                        destination_position = topology.get_node(
+                            message.destination
+                        ).get_position
+                        source_position = topology.get_node(
+                            event.node_id
+                        ).get_position
+                        neighbor_position = topology.get_node(
+                            event.peer_id
+                        ).get_position
+                        distance_scale = max(topology.max_connectivity_range, 1.0)
+                        normalized_progress = float(
+                            np.clip(
+                                (
+                                    math.dist(source_position, destination_position)
+                                    - math.dist(neighbor_position, destination_position)
+                                )
+                                / distance_scale,
+                                -1.0,
+                                1.0,
+                            )
+                        )
+                        reward_parts["distance_progress"] += (
+                            weights.distance_progress * normalized_progress
+                        )
         self._reward_event_index = len(self.simulator.history.events)
 
         pending_count = sum(

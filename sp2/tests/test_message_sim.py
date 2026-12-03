@@ -217,6 +217,8 @@ def test_simulator_returns_metrics_for_its_message_history() -> None:
         MessageEventType.DELIVERED,
     ]
     assert metrics["delivery_ratio"] == 1
+    # This packet arrived after one successful hop.
+    assert metrics["mean_hops_per_delivered_message"] == 1
     assert metrics["mean_latency_ms"] == 10
     assert metrics["transmissions_per_delivery"] == 1
 

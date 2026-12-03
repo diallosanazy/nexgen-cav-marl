@@ -24,6 +24,7 @@ def make_topology(
 def make_routing_env(
     distance_progress: float = 0.0,
     loss_probability: float = 0.0,
+    visited_neighbor_penalty: float = 0.0,
 ) -> LocalRoutingEnv:
     return LocalRoutingEnv(
         topology_factory=lambda: make_topology(
@@ -45,6 +46,7 @@ def make_routing_env(
             time_cost_per_pending_message=0.0,
             transmission_cost=0.0,
             distance_progress=distance_progress,
+            visited_neighbor_penalty=visited_neighbor_penalty,
         ),
     )
 
@@ -185,6 +187,38 @@ def test_distance_progress_is_not_awarded_for_a_lost_transmission() -> None:
 
     assert reward == -1.0
     assert info["reward_parts"]["distance_progress"] == 0.0
+
+
+# Repeated hops cost reward, but the action remains available.
+def test_visited_neighbor_penalty_applies_to_revisited_hops() -> None:
+    env = make_routing_env(visited_neighbor_penalty=0.25)
+    env.reset(seed=7)
+
+    _, reward, _, _, info = env.step(
+        np.array([1, 0, 0], dtype=np.int64)
+    )
+
+    assert reward == 0.0
+    assert info["reward_parts"]["visited_neighbor_penalty"] == 0.0
+
+    _, reward, _, _, info = env.step(
+        np.array([0, 1, 0], dtype=np.int64)
+    )
+
+    assert reward == -0.25
+    assert info["reward_parts"]["visited_neighbor_penalty"] == -0.25
+
+
+def test_visited_neighbor_penalty_defaults_to_zero() -> None:
+    env = make_routing_env()
+    env.reset(seed=7)
+
+    _, reward, _, _, info = env.step(
+        np.array([1, 0, 0], dtype=np.int64)
+    )
+
+    assert reward == 0.0
+    assert info["reward_parts"]["visited_neighbor_penalty"] == 0.0
 
 
 def test_local_env_rejects_an_unavailable_neighbor_action() -> None:

@@ -51,6 +51,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--queue-capacity", type=int, default=5)
     parser.add_argument("--loss-probability", type=float, default=0.0)
     parser.add_argument("--distance-progress-reward", type=float, default=0.0)
+    # Keep this off by default so existing training behavior stays the same.
+    parser.add_argument("--visited-neighbor-penalty", type=float, default=0.0)
     return parser
 
 
@@ -134,6 +136,7 @@ def _make_environment(
     queue_capacity: int,
     loss_probability: float,
     distance_progress_reward: float,
+    visited_neighbor_penalty: float,
     max_agents: int,
 ) -> LocalRoutingEnv:
     return LocalRoutingEnv(
@@ -156,7 +159,8 @@ def _make_environment(
             for message in scenario.schedule.messages
         ),
         reward_weights=RewardWeights(
-            distance_progress=distance_progress_reward
+            distance_progress=distance_progress_reward,
+            visited_neighbor_penalty=visited_neighbor_penalty,
         ),
     )
 
@@ -172,6 +176,7 @@ def _train_model(
         queue_capacity=args.queue_capacity,
         loss_probability=args.loss_probability,
         distance_progress_reward=args.distance_progress_reward,
+        visited_neighbor_penalty=args.visited_neighbor_penalty,
         max_agents=args.max_agents,
     )
     try:
@@ -227,6 +232,7 @@ def _train_model(
                 queue_capacity=args.queue_capacity,
                 loss_probability=args.loss_probability,
                 distance_progress_reward=args.distance_progress_reward,
+                visited_neighbor_penalty=args.visited_neighbor_penalty,
                 max_agents=args.max_agents,
             )
             try:
@@ -271,6 +277,10 @@ def main(argv: list[str] | None = None) -> None:
         args.distance_progress_reward < 0
     ):
         raise ValueError("distance-progress-reward must be finite and non-negative")
+    if not math.isfinite(args.visited_neighbor_penalty) or (
+        args.visited_neighbor_penalty < 0
+    ):
+        raise ValueError("visited-neighbor-penalty must be finite and non-negative")
 
     scenarios = _read_training_scenarios(
         args.selection_csv,
@@ -291,6 +301,7 @@ def main(argv: list[str] | None = None) -> None:
         "queue_capacity": args.queue_capacity,
         "loss_probability": args.loss_probability,
         "distance_progress_reward": args.distance_progress_reward,
+        "visited_neighbor_penalty": args.visited_neighbor_penalty,
         "message_count": 9,
         "message_interval_ms": 2_000,
         "deadline_duration_ms": 2_000,

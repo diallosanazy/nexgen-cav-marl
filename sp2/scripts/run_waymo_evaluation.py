@@ -233,6 +233,15 @@ def main(argv: list[str] | None = None) -> None:
                 "seed": run.seed,
                 "final_time_ms": run.result.final_time_ms,
                 "metrics": run.result.metrics,
+                # Save packet hops so the aggregate can be checked later.
+                "message_hops": [
+                    {
+                        "message_id": message.message_id,
+                        "status": message.status.value,
+                        "hop_count": message.hop_count,
+                    }
+                    for message in run.result.messages
+                ],
                 "topology_summary": run.result.topology_summary,
                 "topology_history": [
                     _snapshot_to_dict(snapshot)

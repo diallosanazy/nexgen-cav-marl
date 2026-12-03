@@ -25,10 +25,13 @@ def make_message(
 
 def test_message_metrics_counts_delivery_delay_and_drops() -> None:
     on_time = make_message(1, deadline_ms=10)
+    on_time.hop_count = 1
     on_time.mark_delivered(10)
     late = make_message(2, deadline_ms=10)
+    late.hop_count = 3
     late.mark_delivered(20)
     pending = make_message(3, deadline_ms=2_000)
+    pending.hop_count = 2
     dropped = make_message(4)
     dropped.mark_dropped(DropReason.CHANNEL_LOSS)
 
@@ -40,6 +43,8 @@ def test_message_metrics_counts_delivery_delay_and_drops() -> None:
 
     assert metrics["message_count"] == 4
     assert metrics["delivered_count"] == 2
+    # Pending and dropped packets do not affect the delivered-hop average.
+    assert metrics["mean_hops_per_delivered_message"] == 2
     assert metrics["delivery_ratio"] == 0.5
     assert metrics["mean_latency_ms"] == 15
     assert metrics["p95_latency_ms"] == 20
@@ -66,6 +71,7 @@ def test_message_metrics_uses_none_when_no_message_was_delivered() -> None:
     )
 
     assert metrics["delivery_ratio"] == 0
+    assert metrics["mean_hops_per_delivered_message"] is None
     assert metrics["mean_latency_ms"] is None
     assert metrics["p95_latency_ms"] is None
     assert metrics["deadline_misses"] == 0

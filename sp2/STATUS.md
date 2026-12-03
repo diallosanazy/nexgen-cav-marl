@@ -30,9 +30,10 @@
   returning one `SimulationResult` per method and seed. It supports the
   shortest-path, greedy-only GPSR, AODV, and learned-policy providers.
 - The separate project folder's [simulator specification](../../NexGen_SP2/docs/simulator_spec.md)
-  records that the restricted AODV variant needs team review; it omits
-  expanding-ring searches, intermediate replies, RERR messages, and local
-  repair.
+  records the team's selected destination-only AODV prototype as the final
+  AODV comparison baseline for SP2. It omits expanding-ring searches,
+  intermediate replies, RERR messages, and local repair; results will identify
+  it as a prototype rather than claim protocol-complete AODV.
 
 ## Verification
 
@@ -283,17 +284,114 @@
   and compressed per-run JSONs are in
   [results/waymo_development_validation](results/waymo_development_validation/).
 
+## Visited-neighbor penalty pilot
+
+- Added an optional training reward penalty for attempting to send a message to
+  a neighbor already visited by that message. The setting defaults to `0.0`;
+  it does not mask actions or prohibit revisits.
+- Trained PPO and MAPPO for 100 episodes each with seed 0, using the same 11
+  eligible training scenarios, 50 tracks, 60 m range, queue capacity 5, nine
+  messages per episode, and 0% channel loss. Compared the default weight
+  (`0.0`) with an exploratory weight (`0.1`).
+- Evaluated each pair of checkpoints on both development scenarios using 50
+  tracks, 60 m range, queue capacity 5, the same nine-message schedule per
+  scenario, seeds 0–4, and 0% simulated loss. Each condition has 50 runs total:
+  five methods across five seeds on each of two scenarios. The two conditions
+  used identical schedules, and their shortest-path, GPSR, and AODV baseline
+  metrics matched exactly.
+- Each learned method has 90 scheduled message outcomes across the two
+  scenarios. Latency below is averaged over delivered messages; transmission
+  attempts are the mean per run.
+
+  | Method | Penalty 0.0: delivered, latency, data/control attempts per run | Penalty 0.1: delivered, latency, data/control attempts per run |
+  | --- | ---: | ---: |
+  | Shortest path | 90/90 (100%), 19.4 ms, 17.5/0 | 90/90 (100%), 19.4 ms, 17.5/0 |
+  | Greedy GPSR | 90/90 (100%), 19.4 ms, 17.5/0 | 90/90 (100%), 19.4 ms, 17.5/0 |
+  | AODV prototype | 90/90 (100%), 58.3 ms, 17.5/458.5 | 90/90 (100%), 58.3 ms, 17.5/458.5 |
+  | PPO | 20/90 (22.2%), 42.5 ms, 70.0/0 | 5/90 (5.6%), 30.0 ms, 86.5/0 |
+  | MAPPO | 15/90 (16.7%), 33.3 ms, 80.0/0 | 10/90 (11.1%), 45.0 ms, 84.5/0 |
+
+- The `0.1` setting reduced delivery for both learned methods and increased
+  their mean data-transmission attempts per run in this pilot. Do not adopt it
+  as an improvement; keep the default at `0.0`. This is a one-training-seed
+  development check on two scenarios at zero loss, not a generalization claim.
+  AODV behavior was not changed.
+- Training manifests and history CSVs are in
+  [results/waymo_training_visited_penalty](results/waymo_training_visited_penalty/).
+  Checkpoints and large per-scenario evaluation JSONs remain local and are not
+  included in the handoff branch.
+
+## Expanded 50-vehicle held-out evaluation
+
+- Completed 2,550 matched runs: 17 held-out scenarios, 10 evaluation seeds,
+  five methods, and 0%, 10%, and 20% simulated channel loss. Each method/loss
+  has 1,530 scheduled message outcomes. The same scenario-specific schedules
+  were used across methods and seeds.
+- Pooled results (latency is averaged over delivered messages; deadline-miss
+  rate is over all scheduled messages; attempts are means per run):
+
+  | Loss | Method | Delivered | Mean latency (ms) | Deadline misses | Data/control attempts per run |
+  | ---: | --- | ---: | ---: | ---: | ---: |
+  | 0% | Shortest path | 99.3% | 76.0 | 1.3% | 17.4/0.0 |
+  | 0% | Greedy GPSR | 99.3% | 147.1 | 2.6% | 17.6/0.0 |
+  | 0% | AODV prototype | 99.3% | 117.8 | 1.3% | 17.4/531.7 |
+  | 0% | PPO | 13.7% | 32.4 | 86.3% | 63.7/0.0 |
+  | 0% | MAPPO | 12.4% | 36.3 | 87.6% | 81.4/0.0 |
+  | 10% | Shortest path | 81.7% | 81.0 | 18.9% | 16.5/0.0 |
+  | 10% | Greedy GPSR | 80.7% | 116.6 | 20.5% | 16.6/0.0 |
+  | 10% | AODV prototype | 81.4% | 445.7 | 24.2% | 16.4/628.7 |
+  | 10% | PPO | 7.0% | 31.5 | 93.0% | 43.6/0.0 |
+  | 10% | MAPPO | 8.8% | 35.6 | 91.2% | 54.9/0.0 |
+  | 20% | Shortest path | 67.2% | 77.2 | 33.3% | 15.5/0.0 |
+  | 20% | Greedy GPSR | 63.7% | 97.6 | 37.1% | 15.6/0.0 |
+  | 20% | AODV prototype | 65.4% | 989.9 | 49.2% | 15.5/771.4 |
+  | 20% | PPO | 4.1% | 377.0 | 96.1% | 32.0/0.0 |
+  | 20% | MAPPO | 4.3% | 36.2 | 95.7% | 39.3/0.0 |
+
+- These learned-policy results use one training seed and 11 training
+  scenarios; the 10 evaluation seeds do not represent independent training
+  runs. Treat the learned-policy comparison as preliminary. The CSV's
+  `mean_run_p95_latency_ms` is the mean of per-run p95 values, not a pooled
+  percentile.
+- Repeated the same 2,550 runs with per-message hop export. The compressed
+  outputs contain 22,950 message records; the summary's mean hop count is
+  weighted across delivered messages and excludes messages that did not arrive.
+  Failed messages still retain their successful hops before failure.
+
+  | Loss | Shortest path | Greedy GPSR | AODV prototype | PPO | MAPPO |
+  | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 0% | 1.94 | 1.95 | 1.94 | 3.24 | 3.63 |
+  | 10% | 1.90 | 1.90 | 1.92 | 3.15 | 3.56 |
+  | 20% | 1.87 | 1.86 | 1.86 | 2.94 | 3.62 |
+
+  This metric is conditional on successful delivery, so read it alongside
+  delivery ratio: the learned methods delivered far fewer messages, and their
+  hop averages describe only that smaller successful subset.
+- The hop-augmented aggregate summary CSV is included at
+  [waymo_heldout_50m_summary.csv](results/waymo_expanded_heldout_50m_seed0-9_hop_metrics/waymo_heldout_50m_summary.csv).
+  The original and hop-augmented per-run JSONs and their workstation-specific
+  evaluation manifests remain local.
+
 ## Still to do
 
-- Review the AODV prototype scope with Marcley before changing its behavior or
-  treating these control-traffic measurements as a main evaluation. Do not add
-  route repair or other protocol features unless the team agrees.
-- Expand the Waymo sample before research-scale evaluation. Only the first 10
-  of 1,000 20-second shards are present locally; they contain 16 eligible
-  50-track scenarios (11 `train`, 3 `held_out`, and 2 `development`). Additional
-  authorized Waymo shards are needed for broader claims.
-- The development-results plot is a compact summary, not a simulator animation.
-  A route-level animation can be revisited after the AODV scope is agreed.
+- The current 81 shards (`00000`-`00080`) contain 5,789 unique scenarios
+  (4,050 train, 866 development, 873 held-out); 2,312 are eligible at 8
+  vehicles (1,617/345/350), 630 at 20 (440/93/97), and 105 at 50 (73/15/17),
+  with eligible split counts ordered train/development/held-out. Thirteen
+  scenarios have frame-count mismatches. The 50-vehicle selection now meets
+  the planned minimum of 100 total and 15 in each split. The regenerated
+  selection is
+  `data/waymo/scenario_selection_00000-00080.csv`. Meeting the
+  selection threshold alone is not evidence of routing performance or
+  generalization.
+- The AODV scope is settled for SP2: use the destination-only implementation
+  as the final AODV comparison baseline, while labeling it as a prototype
+  because it omits full route-maintenance features. Full protocol-complete
+  AODV is outside the current project scope unless the team reopens that
+  decision.
+- Keep the static plot for quantitative results. A route-level simulator
+  animation is optional presentation work, not a prerequisite for the planned
+  evaluation.
 
 ## Current assumptions
 
@@ -302,3 +400,7 @@
 - The approved pilot uses TTL 10, which counts successful hops as implemented.
 - New topology devices start with a transmission-loss value of `0.0`; the
   message simulator uses a separate configurable per-hop loss value.
+
+Next TODO: diagnose the learned policies' observations, reward shaping, and
+training behavior, then decide whether more training seeds are needed. Full
+test suite passed: 67 tests.

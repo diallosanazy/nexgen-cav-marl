@@ -66,6 +66,8 @@ def message_metrics(
         for message in message_list
         if message.status is MessageStatus.DELIVERED
     ]
+    # Only packets that reached the destination count toward this average.
+    delivered_hops = [message.hop_count for message in delivered]
     # Only delivered messages have a latency to measure.
     latencies: list[int] = []
     for message in delivered:
@@ -112,6 +114,11 @@ def message_metrics(
     return {
         "message_count": message_count,
         "delivered_count": delivered_count,
+        "mean_hops_per_delivered_message": (
+            sum(delivered_hops) / len(delivered_hops)
+            if delivered_hops
+            else None
+        ),
         "delivery_ratio": (
             delivered_count / message_count if message_count else None
         ),
