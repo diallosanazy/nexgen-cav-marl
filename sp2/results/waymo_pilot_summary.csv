@@ -1,0 +1,10 @@
+loss_percent,method,runs,seeds,messages,delivered,delivery_ratio,mean_latency_ms,deadline_misses,dropped_messages,data_transmission_attempts,control_transmission_attempts
+0,aodv,5,0;1;2;3;4,45,45,1.000,66.7,0,0,100,2440
+0,gpsr,5,0;1;2;3;4,45,45,1.000,22.2,0,0,100,0
+0,shortest_path,5,0;1;2;3;4,45,45,1.000,22.2,0,0,100,0
+10,aodv,5,0;1;2;3;4,45,37,0.822,502.7,12,7,97,3152
+10,gpsr,5,0;1;2;3;4,45,37,0.822,22.4,8,8,96,0
+10,shortest_path,5,0;1;2;3;4,45,40,0.889,22.2,5,5,98,0
+20,aodv,5,0;1;2;3;4,45,20,0.444,568.5,27,25,84,3746
+20,gpsr,5,0;1;2;3;4,45,24,0.533,21.2,21,21,84,0
+20,shortest_path,5,0;1;2;3;4,45,29,0.644,21.0,16,16,85,0
