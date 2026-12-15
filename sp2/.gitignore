@@ -1,7 +1,27 @@
 .venv/
+.python-version
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.eggs/
+*.egg-info/
 .DS_Store
+
+# Keep scenario metadata, not local Waymo shards.
 data/*
-!data/.gitkeep
+!data/waymo/
+data/waymo/*
+!data/waymo/scenario_selection_00000-00080.csv
+
+# Keep summary tables and manifests; omit compressed per-run records.
+results/**/*.json.gz
+results/waymo_expanded_heldout_50m_seed0-9/
+results/waymo_expanded_heldout_50m_seed0-9_hop_metrics/evaluation_manifest.json
+results/waymo_training_visited_penalty/**/development_*.json
+
+# Internal project notes stay local.
+STATUS.md
+
+results/*.npz
+results/**/*.npz
