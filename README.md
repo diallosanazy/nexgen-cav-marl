@@ -5,6 +5,16 @@
 
 ---
 
+## Senior Project II (SP2): Waymo-Based V2V Routing
+
+Senior Project II develops and evaluates a V2V routing simulator using vehicle
+trajectories from Waymo Open Motion. The simulator models changing proximity
+links and simulates message delivery, queues, deadlines, and channel loss;
+Waymo provides motion data, not measured radio outcomes. It compares
+shortest-path, greedy GPSR, an AODV prototype, PPO, and MAPPO. See the
+[SP2 project README](sp2/README.md) for architecture, setup, results, and
+limitations.
+
 ## What is this?
 
 This project builds an AI system that teaches self-driving cars (CAVs) how to route packets through a Vehicle-to-Vehicle (V2V) wireless network — even when the network is dropping up to 25% of packets due to interference or distance.
