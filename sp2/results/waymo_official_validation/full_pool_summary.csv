@@ -1,0 +1,11 @@
+vehicle_count,method,checkpoint,scene_count,scenario_run_count,communication_range_m,simulated_channel_loss,scheduled_messages,delivered_messages,delivery_rate,deadline_misses,mean_latency_ms,mean_hops_per_delivered_message,data_transmission_attempts,route_discovery_transmission_attempts,pending_at_end,hop_limit_expiries,dropped_messages
+8,AODV prototype,,226,226,60,0.0,930,921,0.9903225806,14,48.143322,1.269273,1169,5910,9,0,0
+8,BFS / shortest path,,226,226,60,0.0,930,922,0.9913978495,13,25.911063,1.260304,1162,0,8,0,0
+8,GPSR,,226,226,60,0.0,930,922,0.9913978495,13,25.845987,1.261388,1167,0,8,0,0
+8,MAPPO,"Final · ep. 23,413",226,226,60,0.0,930,914,0.9827956989,19,29.16849,1.699125,1654,0,6,10,0
+8,PPO,"Final · ep. 23,413",226,226,60,0.0,930,915,0.9838709677,16,19.540984,1.703825,1669,0,4,11,0
+20,AODV prototype,,88,88,60,0.0,388,388,1.0000000000,0,46.804124,1.82732,709,6265,0,0,0
+20,BFS / shortest path,,88,88,60,0.0,388,388,1.0000000000,0,18.195876,1.819588,706,0,0,0,0
+20,GPSR,,88,88,60,0.0,388,388,1.0000000000,0,18.195876,1.819588,706,0,0,0,0
+20,MAPPO,"Final · ep. 8,921",88,88,60,0.0,388,353,0.9097938144,35,35.750708,3.260623,1490,0,4,31,0
+20,PPO,"Final · ep. 8,921",88,88,60,0.0,388,363,0.9355670103,25,32.92011,3.292011,1445,0,0,25,0
