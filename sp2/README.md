@@ -75,6 +75,12 @@ similar PPO/MAPPO results as proof that multi-agent learning prevents
 collisions or improves coordination. The aggregate summary is
 [here](results/waymo_expanded_heldout_50m_seed0-9_hop_metrics/waymo_heldout_50m_summary.csv).
 
+The paper's official validation results are available as the
+[full-pool summary](results/waymo_official_validation/full_pool_summary.csv)
+and [matched summary](results/waymo_official_validation/matched_summary.csv).
+See the [results README](results/waymo_official_validation/README.md) for
+what each file contains.
+
 Simulated loss percentages and link settings are experiment parameters, not
 measured radio conditions. Delivery rate is the fraction of scheduled messages
 delivered; latency summaries are for delivered messages, so latency should be
@@ -126,6 +132,10 @@ sp2/
 │   ├── test_evaluation_summary.py
 │   └── test_metrics.py
 └── results/
+    ├── waymo_official_validation/
+    │   ├── README.md
+    │   ├── full_pool_summary.csv
+    │   └── matched_summary.csv
     ├── waymo_pilot_schedule.csv
     ├── waymo_pilot_summary.csv
     ├── waymo_development_validation/
